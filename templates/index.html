@@ -1,0 +1,1131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>DSA Visualizer</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:      #0f0f1a;
+  --panel:   #1a1a2e;
+  --surface: #252540;
+  --border:  #3a3a5c;
+  --accent:  #61dafb;
+  --orange:  #ff6b35;
+  --green:   #4ecca3;
+  --purple:  #c084fc;
+  --yellow:  #fbbf24;
+  --pink:    #f472b6;
+  --text:    #e0e0f0;
+  --muted:   #8888aa;
+  --box-w:   56px;
+  --box-gap: 8px;
+  --step:    64px;
+}
+
+body {
+  background: var(--bg); color: var(--text);
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+}
+
+/* ── Header ── */
+header {
+  padding: 9px 18px; background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 10px; flex-shrink: 0;
+}
+header h1 { font-size: 16px; font-weight: 700; color: var(--accent); }
+#status { font-size: 12px; color: var(--muted); margin-left: auto; }
+
+/* ── Main grid ── */
+main {
+  display: grid;
+  grid-template-columns: 380px 1fr;
+  flex: 1; overflow: hidden;
+}
+
+/* ═══ LEFT PANEL ═══ */
+.left-panel {
+  display: flex; flex-direction: column;
+  border-right: 1px solid var(--border); overflow-y: auto;
+}
+
+.sec-hdr {
+  padding: 5px 12px; font-size: 10px; font-weight: 700;
+  letter-spacing: .1em; text-transform: uppercase; color: var(--muted);
+  background: var(--panel); border-bottom: 1px solid var(--border);
+  flex-shrink: 0; display: flex; align-items: center; gap: 6px;
+}
+.sec-hdr .phase-dot {
+  width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
+}
+.dot-build    { background: var(--green); }
+.dot-traverse { background: var(--orange); }
+
+/* Code inputs */
+.code-block {
+  display: flex; flex-direction: column;
+  border-bottom: 1px solid var(--border);
+}
+
+/* ─── Editor with inline line highlight ─── */
+.editor-wrap {
+  position: relative; flex-shrink: 0; background: #0d0d1f;
+}
+.line-hl {
+  position: absolute; left: 0; right: 0;
+  border-left: 3px solid var(--accent);
+  pointer-events: none; display: none; z-index: 0;
+}
+textarea {
+  display: block; width: 100%;
+  height: 160px; min-height: 60px; resize: vertical;
+  border: none; outline: none;
+  background: transparent; color: #e0e0f0; caret-color: #e0e0f0;
+  font-family: 'Cascadia Code','Fira Code','Consolas',monospace;
+  font-size: 12px; padding: 10px; line-height: 1.65; tab-size: 4;
+  position: relative; z-index: 1;
+}
+
+.run-row {
+  padding: 8px 12px; background: var(--panel);
+  border-top: 1px solid var(--border); flex-shrink: 0; display: flex; gap: 8px;
+}
+
+button {
+  padding: 6px 14px; border: none; border-radius: 6px;
+  cursor: pointer; font-size: 12px; font-weight: 700; transition: opacity .15s;
+}
+button:hover:not(:disabled) { opacity: .8; }
+button:disabled { opacity: .3; cursor: default; }
+#build-btn    { background: var(--green);  color: #0f1f18; }
+#traverse-btn { background: var(--orange); color: #1a0800; }
+
+.mini-run-row {
+  padding: 5px 10px; background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+}
+.mini-hint { font-size: 10px; color: var(--muted); }
+
+/* ═══ RIGHT PANEL ═══ */
+.right-panel {
+  display: flex; flex-direction: column; overflow: hidden;
+}
+
+/* Build zone */
+.build-zone {
+  flex: 0 0 auto; min-height: 140px; max-height: 45%;
+  overflow: auto; padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  display: flex; gap: 16px; flex-wrap: wrap; align-content: flex-start;
+}
+.build-empty { color: var(--muted); font-size: 12px; }
+
+/* Traverse zone */
+.traverse-zone {
+  flex: 1; display: flex; flex-direction: column; overflow: hidden; min-height: 0;
+}
+.traverse-structure {
+  flex: 1; overflow: auto; padding: 14px 18px;
+}
+.trav-empty { color: var(--muted); font-size: 12px; }
+
+/* Traverse vars strip */
+.trav-vars-strip {
+  flex-shrink: 0; max-height: 120px; overflow-y: auto;
+  padding: 8px 14px; background: var(--panel);
+  border-top: 1px solid var(--border);
+}
+.trav-vars-strip .sec-hdr { margin: 0 -14px 7px; padding: 0 14px 6px; background: transparent; border-bottom: 1px solid var(--border); }
+.vars-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.var-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+  padding: 4px 10px; font-family: monospace; font-size: 12px;
+  display: flex; gap: 5px; align-items: baseline;
+}
+.var-name { color: var(--accent); font-weight: 700; }
+.var-eq   { color: var(--muted); }
+.var-val  { color: var(--green); }
+.var-val.is-arr { color: var(--muted); font-size: 11px; }
+.no-vars  { color: var(--muted); font-size: 12px; }
+
+/* ═══ 1D Array ═══ */
+.array-wrapper { margin-bottom: 4px; }
+.viz-label { font-family: monospace; font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+.array-boxes-row { display: flex; gap: var(--box-gap); flex-wrap: nowrap; }
+.array-box {
+  width: var(--box-w); height: var(--box-w);
+  display: flex; align-items: center; justify-content: center;
+  border: 2px solid var(--border); border-radius: 7px;
+  font-size: 15px; font-weight: 700; font-family: monospace;
+  background: var(--surface); color: var(--text);
+  transition: background .2s, border-color .2s, box-shadow .2s;
+  flex-shrink: 0;
+}
+.array-box.active { background: var(--orange); border-color: #ff8c5a; color: #fff; box-shadow: 0 0 12px rgba(255,107,53,.4); }
+.array-indices-row { display: flex; gap: var(--box-gap); margin-top: 2px; }
+.array-index { width: var(--box-w); text-align: center; font-size: 10px; color: var(--muted); flex-shrink: 0; }
+.pointer-row { position: relative; height: 22px; margin-top: 1px; }
+.pointer-arrow {
+  position: absolute; width: var(--box-w); text-align: center;
+  color: var(--orange); font-size: 14px; line-height: 1;
+  transition: left .3s cubic-bezier(.4,0,.2,1);
+}
+
+/* ═══ Stack ═══ */
+.stack-wrapper { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.stack-tag { font-size: 9px; color: var(--accent); font-family: monospace; padding: 1px 5px; border: 1px solid var(--accent); border-radius: 4px; margin-bottom: 3px; }
+.stack-box { width: 110px; height: 38px; display: flex; align-items: center; justify-content: center; border: 2px solid var(--border); border-radius: 6px; font-size: 14px; font-weight: 700; font-family: monospace; background: var(--surface); color: var(--text); }
+.stack-box.top-item { border-color: var(--purple); background: rgba(192,132,252,.15); color: var(--purple); }
+.stack-empty { color: var(--muted); font-size: 11px; font-style: italic; }
+.stack-bottom-label { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+/* ═══ Queue ═══ */
+.queue-wrapper { }
+.queue-row { display: flex; align-items: center; gap: 5px; }
+.queue-label { font-size: 10px; color: var(--green); font-weight: 700; white-space: nowrap; }
+.queue-box { min-width: 46px; height: 46px; padding: 0 6px; display: flex; align-items: center; justify-content: center; border: 2px solid var(--border); border-radius: 6px; font-size: 13px; font-weight: 700; font-family: monospace; background: var(--surface); color: var(--text); }
+.queue-box.front-item { border-color: var(--green); color: var(--green); }
+.queue-box.rear-item  { border-color: var(--yellow); color: var(--yellow); }
+.queue-empty { color: var(--muted); font-size: 11px; font-style: italic; }
+
+/* ═══ 2D grid ═══ */
+.grid-wrapper { }
+.grid-table { display: inline-flex; flex-direction: column; gap: 2px; }
+.grid-row { display: flex; gap: 2px; }
+.grid-cell { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border: 2px solid var(--border); border-radius: 5px; font-size: 13px; font-weight: 700; font-family: monospace; background: var(--surface); color: var(--text); transition: background .2s; }
+.grid-cell.row-hl  { border-color: var(--accent); background: rgba(97,218,251,.1); }
+.grid-cell.col-hl  { border-color: var(--yellow); background: rgba(251,191,36,.1); }
+.grid-cell.cell-hl { background: var(--orange); border-color: #ff8c5a; color: #fff; box-shadow: 0 0 10px rgba(255,107,53,.4); }
+.grid-col-indices { display: flex; gap: 2px; margin-top: 2px; }
+.grid-col-idx { width: 44px; text-align: center; font-size: 10px; color: var(--muted); }
+.grid-row-idx { width: 20px; text-align: right; font-size: 10px; color: var(--muted); display: flex; align-items: center; justify-content: flex-end; }
+.grid-row-with-idx { display: flex; align-items: center; gap: 5px; }
+
+/* ═══ Dict ═══ */
+.dict-table { border-collapse: collapse; font-family: monospace; font-size: 12px; }
+.dict-table th { padding: 4px 12px; font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); text-align: left; }
+.dict-table td { padding: 4px 12px; border-bottom: 1px solid rgba(58,58,92,.4); }
+.dict-key { color: var(--accent); }
+.dict-val { color: var(--green); }
+.dict-val.is-arr { color: var(--muted); font-size: 11px; }
+
+/* ═══ Set ═══ */
+.set-items { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.set-item { padding: 5px 12px; border: 2px solid var(--pink); border-radius: 999px; font-family: monospace; font-size: 13px; font-weight: 700; color: var(--pink); background: rgba(244,114,182,.1); }
+.set-empty { color: var(--muted); font-size: 11px; font-style: italic; }
+
+/* ═══ Linked list ═══ */
+.ll-wrapper { }
+.ll-row { display: flex; align-items: center; flex-wrap: wrap; gap: 0; }
+.ll-node { min-width: 46px; height: 46px; padding: 0 8px; display: flex; align-items: center; justify-content: center; border: 2px solid var(--accent); border-radius: 7px; font-size: 15px; font-weight: 700; font-family: monospace; background: rgba(97,218,251,.08); color: var(--accent); }
+.ll-node.curr-node { border-color: var(--orange) !important; background: rgba(255,107,53,.2) !important; color: var(--orange) !important; box-shadow: 0 0 14px rgba(255,107,53,.5); }
+.ll-arrow { font-size: 18px; color: var(--muted); padding: 0 3px; }
+.ll-null  { font-size: 12px; color: var(--muted); font-family: monospace; padding: 0 5px; }
+
+/* ═══ Tree ═══ */
+.tree-wrapper { }
+.tree-canvas { position: relative; overflow: auto; }
+.tree-node { position: absolute; display: flex; align-items: center; justify-content: center; border: 2px solid var(--purple); border-radius: 50%; font-family: monospace; font-size: 13px; font-weight: 700; background: rgba(192,132,252,.12); color: var(--purple); }
+.tree-node.curr-node { border-color: var(--orange) !important; background: rgba(255,107,53,.22) !important; color: var(--orange) !important; box-shadow: 0 0 16px rgba(255,107,53,.55); }
+
+/* pop-in animation */
+@keyframes popIn {
+  0%   { transform: scale(0); opacity: 0; }
+  60%  { transform: scale(1.18); }
+  100% { transform: scale(1); opacity: 1; }
+}
+.new-node { animation: popIn .28s cubic-bezier(.34,1.56,.64,1) both; }
+
+/* ═══ Controls ═══ */
+.controls {
+  display: flex; align-items: center; gap: 7px;
+  padding: 7px 14px; background: var(--panel);
+  border-top: 1px solid var(--border); flex-shrink: 0;
+}
+#reset-btn,#prev-btn,#next-btn { background: var(--surface); color: var(--text); }
+#play-btn { background: var(--accent); color: #0a1520; min-width: 86px; }
+.spd-lbl { color: var(--muted); font-size: 11px; }
+#speed-slider { appearance: none; -webkit-appearance: none; width: 80px; height: 4px; background: var(--border); border-radius: 2px; cursor: pointer; }
+#speed-slider::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); cursor: pointer; }
+#speed-val { color: var(--text); font-size: 11px; min-width: 42px; }
+#step-counter { margin-left: auto; color: var(--muted); font-size: 11px; font-family: monospace; }
+
+/* ═══ DS Selector ═══ */
+.ds-selector-bar {
+  padding: 8px 12px; background: var(--panel);
+  border-bottom: 2px solid var(--border);
+  display: flex; align-items: center; gap: 10px; flex-shrink: 0;
+}
+.ds-selector-label { font-size: 10px; color: var(--muted); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+#ds-select {
+  flex: 1; background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 6px;
+  padding: 5px 8px; font-size: 12px; cursor: pointer; outline: none;
+}
+#ds-select:focus { border-color: var(--accent); }
+#ds-select option { background: var(--surface); }
+#ds-hint { font-size: 10px; color: var(--muted); white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⬡ DSA Visualizer</h1>
+  <span id="status">Write code in both sections and click Run</span>
+</header>
+
+<main>
+  <!-- ═══ LEFT: code editors ═══ -->
+  <div class="left-panel">
+
+    <!-- DS Selector -->
+    <div class="ds-selector-bar">
+      <span class="ds-selector-label">Template</span>
+      <select id="ds-select">
+        <option value="">— custom —</option>
+        <option value="array">1D Array</option>
+        <option value="2d">2D Array / Grid</option>
+        <option value="stack">Stack</option>
+        <option value="queue">Queue (deque)</option>
+        <option value="linked_list">Linked List</option>
+        <option value="tree">Binary Tree</option>
+        <option value="heap">Min Heap</option>
+        <option value="set_ds">Set</option>
+        <option value="dict_ds">Dictionary</option>
+      </select>
+      <span id="ds-hint">Select a preset</span>
+    </div>
+
+    <!-- Section 1: Build -->
+    <div class="sec-hdr"><span class="phase-dot dot-build"></span>1. Build — create your data structure</div>
+    <div class="code-block">
+      <div class="editor-wrap">
+        <div class="line-hl" id="build-line-hl"></div>
+        <textarea id="build-input" spellcheck="false">class TreeNode:
+    def __init__(self, val=0, left=None, right=None):
+        self.val = val
+        self.left = left
+        self.right = right
+
+root = TreeNode(4)
+root.left = TreeNode(2)
+root.right = TreeNode(6)
+root.left.left = TreeNode(1)
+root.left.right = TreeNode(3)
+root.right.left = TreeNode(5)
+root.right.right = TreeNode(7)</textarea>
+      </div>
+    </div>
+    <div class="mini-run-row">
+      <button id="build-btn">▶ Run Build</button>
+      <span class="mini-hint">Ctrl+Enter</span>
+    </div>
+
+    <!-- Section 2: Traverse -->
+    <div class="sec-hdr"><span class="phase-dot dot-traverse"></span>2. Traverse — your algorithm</div>
+    <div class="code-block">
+      <div class="editor-wrap">
+        <div class="line-hl" id="traverse-line-hl"></div>
+        <textarea id="traverse-input" spellcheck="false">stack = []
+curr = root
+res = []
+while curr or stack:
+    while curr:
+        stack.append(curr)
+        curr = curr.left
+    curr = stack.pop()
+    res.append(curr.val)
+    curr = curr.right</textarea>
+      </div>
+    </div>
+    <div class="mini-run-row">
+      <button id="traverse-btn">▶ Run Traverse</button>
+      <span class="mini-hint">Ctrl+Enter</span>
+    </div>
+  </div>
+
+  <!-- ═══ RIGHT: visualizations ═══ -->
+  <div class="right-panel">
+
+    <!-- Build viz -->
+    <div class="sec-hdr"><span class="phase-dot dot-build"></span>Build Visualization</div>
+    <div class="build-zone" id="build-zone">
+      <span class="build-empty" id="build-empty">Run to see construction.</span>
+      <div id="arrays-zone" style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;"></div>
+      <div id="complex-zone" style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;"></div>
+    </div>
+
+    <!-- Traverse viz -->
+    <div class="traverse-zone">
+      <div class="sec-hdr"><span class="phase-dot dot-traverse"></span>Traversal Visualization</div>
+      <div class="traverse-structure" id="traverse-structure">
+        <span class="trav-empty" id="trav-empty">Traversal steps will appear here.</span>
+      </div>
+
+      <!-- Variable strip -->
+      <div class="trav-vars-strip">
+        <div class="sec-hdr" style="margin:0 -14px 7px;padding:0 14px 6px;background:transparent;border-bottom:1px solid var(--border);">Variables</div>
+        <div class="vars-grid" id="trav-vars">
+          <span class="no-vars">—</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="controls">
+  <button id="reset-btn" disabled>⏮</button>
+  <button id="prev-btn"  disabled>◀ Prev</button>
+  <button id="play-btn"  disabled>▶ Play</button>
+  <button id="next-btn"  disabled>Next ▶</button>
+  <span class="spd-lbl">Speed</span>
+  <input type="range" id="speed-slider" min="100" max="1500" value="700" step="50">
+  <span id="speed-val">700 ms</span>
+  <span id="step-counter">Step — / —</span>
+</div>
+
+<script>
+/* ═══════════════ DS PRESETS ═══════════════ */
+const DS_PRESETS = {
+  array: {
+    build:
+`arr = [64, 34, 25, 12, 22, 11, 90]`,
+    traverse:
+`i = 0
+target = 25
+found = -1
+while i < len(arr):
+    if arr[i] == target:
+        found = i
+        break
+    i += 1`,
+    hint: 'Linear search on a 1D array'
+  },
+  '2d': {
+    build:
+`grid = [
+    [1,  2,  3,  4],
+    [5,  6,  7,  8],
+    [9, 10, 11, 12]
+]`,
+    traverse:
+`i = 0
+total = 0
+while i < len(grid):
+    j = 0
+    while j < len(grid[i]):
+        total = total + grid[i][j]
+        j += 1
+    i += 1`,
+    hint: 'Row-by-row traversal, summing all cells'
+  },
+  stack: {
+    build:
+`stack = []
+for val in [3, 7, 2, 9, 1, 5]:
+    stack.append(val)`,
+    traverse:
+`result = []
+while stack:
+    top = stack.pop()
+    result.append(top)`,
+    hint: 'Push values then pop all (LIFO)'
+  },
+  queue: {
+    build:
+`queue = deque()
+for val in [5, 12, 8, 3, 17, 6]:
+    queue.append(val)`,
+    traverse:
+`result = []
+while queue:
+    front = queue.popleft()
+    result.append(front)`,
+    hint: 'Enqueue then dequeue all (FIFO)'
+  },
+  linked_list: {
+    build:
+`class ListNode:
+    def __init__(self, val=0, next=None):
+        self.val = val
+        self.next = next
+
+head = ListNode(1)
+head.next = ListNode(3)
+head.next.next = ListNode(5)
+head.next.next.next = ListNode(7)
+head.next.next.next.next = ListNode(9)`,
+    traverse:
+`curr = head
+result = []
+while curr:
+    result.append(curr.val)
+    curr = curr.next`,
+    hint: 'Walk linked list and collect values'
+  },
+  tree: {
+    build:
+`class TreeNode:
+    def __init__(self, val=0, left=None, right=None):
+        self.val = val
+        self.left = left
+        self.right = right
+
+root = TreeNode(4)
+root.left = TreeNode(2)
+root.right = TreeNode(6)
+root.left.left = TreeNode(1)
+root.left.right = TreeNode(3)
+root.right.left = TreeNode(5)
+root.right.right = TreeNode(7)`,
+    traverse:
+`stack = []
+curr = root
+res = []
+while curr or stack:
+    while curr:
+        stack.append(curr)
+        curr = curr.left
+    curr = stack.pop()
+    res.append(curr.val)
+    curr = curr.right`,
+    hint: 'Iterative in-order traversal (BST sorted output)'
+  },
+  heap: {
+    build:
+`heap = []
+for val in [9, 4, 7, 1, 8, 3, 6]:
+    heap.append(val)
+    i = len(heap) - 1
+    while i > 0:
+        parent = (i - 1) // 2
+        if heap[parent] > heap[i]:
+            heap[parent], heap[i] = heap[i], heap[parent]
+            i = parent
+        else:
+            break`,
+    traverse:
+`result = []
+i = 0
+while i < len(heap):
+    result.append(heap[i])
+    i += 1`,
+    hint: 'Build min-heap via bubble-up, then read level-by-level'
+  },
+  set_ds: {
+    build:
+`seen = set()
+nums = [4, 2, 7, 2, 1, 9, 4, 6, 1]
+for n in nums:
+    seen.add(n)`,
+    traverse:
+`items = sorted(list(seen))
+i = 0
+result = []
+while i < len(items):
+    result.append(items[i])
+    i += 1`,
+    hint: 'Add to set (deduplication), then iterate sorted'
+  },
+  dict_ds: {
+    build:
+`freq = {}
+words = ["apple", "banana", "apple", "cherry", "banana", "apple"]
+for w in words:
+    if w in freq:
+        freq[w] = freq[w] + 1
+    else:
+        freq[w] = 1`,
+    traverse:
+`keys = list(freq.keys())
+i = 0
+while i < len(keys):
+    key = keys[i]
+    count = freq[key]
+    i += 1`,
+    hint: 'Count word frequencies, then iterate each key'
+  },
+};
+
+document.getElementById('ds-select').addEventListener('change', function() {
+  const key = this.value;
+  if (!key || !DS_PRESETS[key]) {
+    document.getElementById('ds-hint').textContent = 'Select a preset';
+    return;
+  }
+  const p = DS_PRESETS[key];
+  document.getElementById('build-input').value = p.build;
+  document.getElementById('traverse-input').value = p.traverse;
+  document.getElementById('ds-hint').textContent = p.hint;
+});
+
+/* ═══════════════ STATE ═══════════════ */
+const S = {
+  steps: [],
+  mode: 'idle',           // 'build' | 'traverse'
+  buildLines: [],
+  traverseLines: [],
+  buildLineCount: 0,
+  finalBuildVars: null,   // vars snapshot at last build step — frozen anchor for traverse viz
+  currentIdx: -1,
+  isPlaying: false,
+  playTimer: null,
+  knownArrays: new Set(),
+  complexEls: {},
+};
+
+/* ═══════════════ UTILS ═══════════════ */
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function setStatus(m) { document.getElementById('status').textContent = m; }
+function updateCounter() {
+  const c = S.currentIdx >= 0 ? S.currentIdx + 1 : 0;
+  document.getElementById('step-counter').textContent = `Step ${c} / ${S.steps.length}`;
+}
+function setCtrlsEnabled(on) {
+  ['reset-btn','prev-btn','play-btn','next-btn'].forEach(id => document.getElementById(id).disabled = !on);
+}
+function resetUI() {
+  document.getElementById('arrays-zone').innerHTML = '';
+  document.getElementById('complex-zone').innerHTML = '';
+  document.getElementById('build-line-hl').style.display = 'none';
+  document.getElementById('traverse-line-hl').style.display = 'none';
+  document.getElementById('traverse-structure').innerHTML = '<span class="trav-empty">Traversal steps will appear here.</span>';
+  document.getElementById('trav-vars').innerHTML = '<span class="no-vars">—</span>';
+  const be = document.getElementById('build-empty');
+  if (be) be.style.display = 'none';
+  setCtrlsEnabled(false);
+  updateCounter();
+}
+
+/* ═══════════════ RUN BUILD ═══════════════ */
+document.getElementById('build-btn').addEventListener('click', runBuild);
+document.getElementById('build-input').addEventListener('keydown', e => { if (e.ctrlKey && e.key==='Enter') runBuild(); });
+
+async function runBuild() {
+  const build = document.getElementById('build-input').value.trim();
+  if (!build) { setStatus('Build section is empty.'); return; }
+
+  stopPlay();
+  S.mode = 'build';
+  S.currentIdx = -1;
+  S.buildLines = build.split('\n');
+  S.traverseLines = document.getElementById('traverse-input').value.split('\n');
+  S.knownArrays.clear();
+  S.complexEls = {};
+  S.finalBuildVars = null;
+  resetUI();
+  setStatus('Building…');
+
+  try {
+    const r = await fetch('/trace', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ code: build }),
+    });
+    const data = await r.json();
+    if (data.error) { setStatus('Error: ' + data.error); return; }
+    S.steps = data.steps;
+    if (!S.steps.length) { setStatus('No steps captured.'); return; }
+    S.finalBuildVars = S.steps[S.steps.length - 1].vars;
+    setStatus(`Build done — ${S.steps.length} steps · now click ▶ Run Traverse`);
+    setCtrlsEnabled(true);
+    goToStep(0);
+    startPlay();
+  } catch(e) { setStatus('Error: ' + e.message); }
+}
+
+/* ═══════════════ RUN TRAVERSE ═══════════════ */
+document.getElementById('traverse-btn').addEventListener('click', runTraverse);
+document.getElementById('traverse-input').addEventListener('keydown', e => { if (e.ctrlKey && e.key==='Enter') runTraverse(); });
+
+async function runTraverse() {
+  const build    = document.getElementById('build-input').value.trim();
+  const traverse = document.getElementById('traverse-input').value.trim();
+  if (!traverse) { setStatus('Traverse section is empty.'); return; }
+
+  stopPlay();
+  S.mode = 'traverse';
+  S.currentIdx = -1;
+  S.buildLines    = build ? build.split('\n') : [];
+  S.traverseLines = traverse.split('\n');
+  S.knownArrays.clear();
+  S.complexEls = {};
+  resetUI();
+  setStatus('Running traverse…');
+
+  try {
+    const r = await fetch('/trace2', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ build, traverse }),
+    });
+    const data = await r.json();
+    if (data.error) { setStatus('Error: ' + data.error); return; }
+
+    S.buildLineCount = data.build_line_count;
+    const allSteps = data.steps;
+
+    // Last step inside build phase → frozen anchor for the whole traverse
+    const lastBuildStep = [...allSteps].reverse().find(s => s.line <= S.buildLineCount);
+    S.finalBuildVars = lastBuildStep ? lastBuildStep.vars : null;
+
+    // Only expose traverse-phase steps to the controls
+    S.steps = allSteps.filter(s => s.line > S.buildLineCount);
+
+    if (!S.steps.length) { setStatus('No traverse steps — check traverse code.'); return; }
+    setStatus(`Traverse ready — ${S.steps.length} steps`);
+    setCtrlsEnabled(true);
+    goToStep(0);
+    startPlay();
+  } catch(e) { setStatus('Error: ' + e.message); }
+}
+
+/* ═══════════════ NAVIGATION ═══════════════ */
+function goToStep(idx) {
+  if (idx < 0 || idx >= S.steps.length) return;
+  S.currentIdx = idx;
+  const step = S.steps[idx];
+
+  if (S.mode === 'build') {
+    renderExec('build-line-hl', 'build-input', step.line, false);
+    renderExec('traverse-line-hl', 'traverse-input', -1, false);
+    renderBuildViz(step.vars);
+  } else {
+    renderExec('build-line-hl', 'build-input', -1, false);
+    renderExec('traverse-line-hl', 'traverse-input', step.line - S.buildLineCount, true);
+    renderTraverseViz(step.vars);
+    renderTraverseVars(step.vars);
+  }
+
+  updateCounter();
+  document.getElementById('prev-btn').disabled = idx === 0;
+  document.getElementById('next-btn').disabled = idx === S.steps.length - 1;
+}
+
+function nextStep() { S.currentIdx < S.steps.length-1 ? goToStep(S.currentIdx+1) : stopPlay(); }
+function prevStep() { if (S.currentIdx > 0) goToStep(S.currentIdx-1); }
+
+document.getElementById('reset-btn').addEventListener('click', () => { stopPlay(); goToStep(0); });
+document.getElementById('prev-btn').addEventListener('click', prevStep);
+document.getElementById('next-btn').addEventListener('click', nextStep);
+document.getElementById('play-btn').addEventListener('click', togglePlay);
+
+function togglePlay() { S.isPlaying ? stopPlay() : startPlay(); }
+function startPlay() {
+  if (!S.steps.length) return;
+  S.isPlaying = true;
+  document.getElementById('play-btn').textContent = '⏸ Pause';
+  S.playTimer = setInterval(() => {
+    if (S.currentIdx >= S.steps.length-1) { stopPlay(); return; }
+    nextStep();
+  }, parseInt(document.getElementById('speed-slider').value));
+}
+function stopPlay() {
+  S.isPlaying = false; clearInterval(S.playTimer); S.playTimer = null;
+  document.getElementById('play-btn').textContent = '▶ Play';
+}
+document.getElementById('speed-slider').addEventListener('input', function() {
+  document.getElementById('speed-val').textContent = this.value + ' ms';
+  if (S.isPlaying) { stopPlay(); startPlay(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'TEXTAREA') return;
+  if (e.key==='ArrowRight') { e.preventDefault(); nextStep(); }
+  else if (e.key==='ArrowLeft') { e.preventDefault(); prevStep(); }
+  else if (e.key===' ') { e.preventDefault(); togglePlay(); }
+});
+
+/* ═══════════════ LINE HIGHLIGHT (inline on textarea) ═══════════════ */
+const TA_FONT   = 12;           // px — must match textarea font-size
+const TA_LH     = 1.65;         // line-height multiplier
+const TA_PAD    = 10;           // textarea padding-top/bottom in px
+const LINE_PX   = TA_FONT * TA_LH;  // ~19.8 px per line
+
+// Keep highlights in sync when the user scrolls the textarea
+['build', 'traverse'].forEach(which => {
+  document.getElementById(`${which}-input`).addEventListener('scroll', () => {
+    const hl = document.getElementById(`${which}-line-hl`);
+    if (hl && hl.dataset.line) positionHl(hl, document.getElementById(`${which}-input`), +hl.dataset.line);
+  });
+});
+
+function positionHl(hl, ta, lineNum) {
+  const top = TA_PAD + (lineNum - 1) * LINE_PX - ta.scrollTop;
+  hl.style.top    = top + 'px';
+  hl.style.height = LINE_PX + 'px';
+  // Hide if scrolled out of view
+  hl.style.display = (top + LINE_PX > 0 && top < ta.clientHeight) ? 'block' : 'none';
+}
+
+function renderExec(hlId, taId, activeLine, isTraverse) {
+  const hl = document.getElementById(hlId);
+  const ta = document.getElementById(taId);
+  if (!hl || !ta) return;
+  if (activeLine <= 0) { hl.style.display = 'none'; delete hl.dataset.line; return; }
+
+  hl.dataset.line = activeLine;
+  hl.style.background      = isTraverse ? 'rgba(255,107,53,.13)' : 'rgba(97,218,251,.10)';
+  hl.style.borderLeftColor = isTraverse ? 'var(--orange)'        : 'var(--accent)';
+  positionHl(hl, ta, activeLine);
+
+  // Scroll textarea so the active line stays visible
+  const lineTop = TA_PAD + (activeLine - 1) * LINE_PX;
+  if (lineTop < ta.scrollTop + TA_PAD || lineTop + LINE_PX > ta.scrollTop + ta.clientHeight - TA_PAD) {
+    ta.scrollTop = lineTop - ta.clientHeight / 2 + LINE_PX / 2;
+  }
+}
+
+/* ═══════════════ VAR HELPERS ═══════════════ */
+const POINTER_NAMES = ['i','j','k','idx','index','ptr','pos','left','right','mid','cur','curr','p','q','r','row','col','top'];
+const CURSOR_NAMES  = ['curr','node','current','ptr','tmp','p','q','it'];
+const ANCHOR_NAMES  = ['root','head','start','source','graph'];
+
+function splitVars(vars) {
+  const arr1d = {}, typed = {}, scalars = {};
+  for (const [k, v] of Object.entries(vars)) {
+    if (Array.isArray(v)) arr1d[k] = v;
+    else if (v && typeof v==='object' && v.__type__) typed[k] = v;
+    else scalars[k] = v;
+  }
+  return { arr1d, typed, scalars };
+}
+
+function nameHint(n) {
+  const s = n.toLowerCase();
+  if (/stack|stk/.test(s)) return 'stack';
+  if (/queue|deque|fifo/.test(s)) return 'queue';
+  if (/heap/.test(s)) return 'heap';
+  return 'array';
+}
+
+function findPointer(arr, scalars) {
+  for (const nm of POINTER_NAMES) {
+    if (nm in scalars) { const v=scalars[nm]; if (Number.isInteger(v)&&v>=0&&v<arr.length) return v; }
+  }
+  for (const v of Object.values(scalars)) {
+    if (Number.isInteger(v)&&v>=0&&v<arr.length) return v;
+  }
+  return -1;
+}
+
+/* ═══════════════ BUILD VIZ ═══════════════ */
+function renderBuildViz(vars) {
+  const { arr1d, typed, scalars } = splitVars(vars);
+  const arrZone  = document.getElementById('arrays-zone');
+  const cplx     = document.getElementById('complex-zone');
+  const seen     = new Set();
+
+  for (const [name, arr] of Object.entries(arr1d)) {
+    const hint = nameHint(name);
+    if (hint === 'array') {
+      if (!S.knownArrays.has(name)) initArrayViz(name, arr, arrZone);
+      updateArrayViz(name, arr, findPointer(arr, scalars));
+    } else {
+      seen.add(name);
+      dispatchComplex(name, hint, arr, scalars, cplx);
+    }
+  }
+  for (const [name, obj] of Object.entries(typed)) {
+    seen.add(name);
+    dispatchComplex(name, obj.__type__, obj.data, scalars, cplx);
+  }
+  for (const name of Object.keys(S.complexEls)) {
+    if (!seen.has(name)) { S.complexEls[name].el.remove(); delete S.complexEls[name]; }
+  }
+}
+
+/* ─── 1D Array (persistent) ─── */
+function initArrayViz(name, arr, zone) {
+  const wrap = document.createElement('div'); wrap.className='array-wrapper'; wrap.id=`viz-${name}`;
+  wrap.innerHTML=`<div class="viz-label">${esc(name)}</div>`;
+  const boxRow = document.createElement('div'); boxRow.className='array-boxes-row'; boxRow.id=`boxes-${name}`;
+  arr.forEach((v,i)=>{ const b=document.createElement('div'); b.className='array-box'; b.id=`box-${name}-${i}`; b.textContent=v; boxRow.appendChild(b); });
+  wrap.appendChild(boxRow);
+  const idxRow = document.createElement('div'); idxRow.className='array-indices-row';
+  arr.forEach((_,i)=>{ const d=document.createElement('div'); d.className='array-index'; d.textContent=i; idxRow.appendChild(d); });
+  wrap.appendChild(idxRow);
+  const pRow = document.createElement('div'); pRow.className='pointer-row';
+  const arrow = document.createElement('div'); arrow.className='pointer-arrow'; arrow.id=`ptr-${name}`; arrow.textContent='▲'; arrow.style.display='none';
+  pRow.appendChild(arrow); wrap.appendChild(pRow);
+  zone.appendChild(wrap); S.knownArrays.add(name);
+}
+function updateArrayViz(name, arr, ptrIdx) {
+  arr.forEach((v,i)=>{ const b=document.getElementById(`box-${name}-${i}`); if(!b) return; b.textContent=v; b.classList.toggle('active',i===ptrIdx); });
+  const arrow=document.getElementById(`ptr-${name}`);
+  if(!arrow) return;
+  if(ptrIdx>=0&&ptrIdx<arr.length){ arrow.style.display='block'; arrow.style.left=`${ptrIdx*64}px`; }
+  else arrow.style.display='none';
+}
+
+/* ─── Complex dispatch (build zone) ─── */
+function getComplexEl(name, type, zone) {
+  const ex = S.complexEls[name];
+  if (ex && ex.type===type) return { el:ex.el, isNew:false, meta:ex.meta };
+  if (ex) ex.el.remove();
+  const el=document.createElement('div'); zone.appendChild(el);
+  const meta={};
+  S.complexEls[name]={el,type,meta};
+  return {el,isNew:true,meta};
+}
+function dispatchComplex(name, type, data, scalars, zone) {
+  const {el,isNew,meta}=getComplexEl(name,type,zone);
+  switch(type){
+    case 'linked_list': updateLinkedList(name,data,el,isNew,meta); break;
+    case 'tree':        updateTree(name,data,el,isNew);            break;
+    case 'stack':       updateStack(name,data,el,isNew);           break;
+    case 'queue':       updateQueue(name,data,el,isNew);           break;
+    case 'heap':        updateHeap(name,data,el,isNew);            break;
+    case '2d':          update2D(name,data,scalars,el,isNew);      break;
+    case 'dict':        updateDict(name,data,el,isNew);            break;
+    case 'set':         updateSet(name,data,el,isNew,meta);        break;
+  }
+}
+
+/* ─── Stack ─── */
+function updateStack(name,arr,el,isNew){
+  if(isNew) el.className='stack-wrapper';
+  el.innerHTML=`<div class="viz-label">${esc(name)}</div><div class="stack-tag">STACK · LIFO</div>`;
+  if(!arr.length){el.innerHTML+='<div class="stack-empty">(empty)</div>';return;}
+  for(let i=arr.length-1;i>=0;i--){const b=document.createElement('div');b.className='stack-box'+(i===arr.length-1?' top-item':'');b.textContent=i===arr.length-1?`${arr[i]}  ← top`:arr[i];el.appendChild(b);}
+  const l=document.createElement('div');l.className='stack-bottom-label';l.textContent='↑ bottom';el.appendChild(l);
+}
+/* ─── Queue ─── */
+function updateQueue(name,arr,el,isNew){
+  if(isNew) el.className='queue-wrapper';
+  el.innerHTML=`<div class="viz-label">${esc(name)}</div>`;
+  const row=document.createElement('div');row.className='queue-row';
+  if(!arr.length){row.innerHTML='<span class="queue-empty">(empty)</span>';}
+  else{
+    const fl=document.createElement('span');fl.className='queue-label';fl.textContent='Front →';row.appendChild(fl);
+    arr.forEach((v,i)=>{const b=document.createElement('div');b.className='queue-box'+(i===0?' front-item':'')+(i===arr.length-1?' rear-item':'');b.textContent=v;row.appendChild(b);});
+    const rl=document.createElement('span');rl.className='queue-label';rl.textContent='→ Rear';row.appendChild(rl);
+  }
+  el.appendChild(row);
+}
+/* ─── Heap ─── */
+function updateHeap(name,arr,el,isNew){
+  if(!arr.length) return;
+  if(isNew) el.className='tree-wrapper';
+  el.innerHTML=`<div class="viz-label">${esc(name)} <span style="color:var(--muted);font-size:9px">· HEAP</span></div>`;
+  function arrToTree(i){if(i>=arr.length)return null;return{val:arr[i],left:arrToTree(2*i+1),right:arrToTree(2*i+2)};}
+  drawTree(arrToTree(0),el);
+}
+/* ─── 2D ─── */
+function update2D(name,rows,scalars,el,isNew){
+  if(!rows.length) return;
+  if(isNew) el.className='grid-wrapper';
+  el.innerHTML=`<div class="viz-label">${esc(name)}</div>`;
+  const rp=['i','row','r'],cp=['j','col','c','k'];
+  let rIdx=-1,cIdx=-1;
+  for(const nm of rp){if(nm in scalars&&Number.isInteger(scalars[nm])&&scalars[nm]>=0&&scalars[nm]<rows.length){rIdx=scalars[nm];break;}}
+  for(const nm of cp){if(nm in scalars&&Number.isInteger(scalars[nm])&&scalars[nm]>=0&&scalars[nm]<(rows[0]||[]).length){cIdx=scalars[nm];break;}}
+  const nc=rows[0]?.length??0;
+  const ci=document.createElement('div');ci.className='grid-col-indices';
+  ci.appendChild(Object.assign(document.createElement('div'),{style:'width:25px'}));
+  for(let c=0;c<nc;c++){const d=document.createElement('div');d.className='grid-col-idx';d.textContent=c;ci.appendChild(d);}
+  el.appendChild(ci);
+  const tbl=document.createElement('div');tbl.className='grid-table';
+  rows.forEach((row,r)=>{
+    const rw=document.createElement('div');rw.className='grid-row-with-idx';
+    const ri=document.createElement('div');ri.className='grid-row-idx';ri.textContent=r;rw.appendChild(ri);
+    const rd=document.createElement('div');rd.className='grid-row';
+    row.forEach((val,c)=>{const cell=document.createElement('div');cell.className='grid-cell';
+      if(r===rIdx&&c===cIdx)cell.classList.add('cell-hl');else if(r===rIdx)cell.classList.add('row-hl');else if(c===cIdx)cell.classList.add('col-hl');
+      cell.textContent=val;rd.appendChild(cell);});
+    rw.appendChild(rd);tbl.appendChild(rw);
+  });
+  el.appendChild(tbl);
+}
+/* ─── Dict ─── */
+function updateDict(name,data,el,isNew){
+  if(isNew) el.className='dict-wrapper';
+  el.innerHTML=`<div class="viz-label">${esc(name)}</div>`;
+  const entries=Object.entries(data);
+  if(!entries.length){el.innerHTML+='<span class="no-vars">{ }</span>';return;}
+  const tbl=document.createElement('table');tbl.className='dict-table';
+  tbl.innerHTML='<tr><th>Key</th><th>Value</th></tr>';
+  entries.forEach(([k,v])=>{
+    const tr=document.createElement('tr');
+    const vs=Array.isArray(v)?`[${v.join(', ')}]`:(v&&typeof v==='object')?JSON.stringify(v):String(v);
+    tr.innerHTML=`<td class="dict-key">${esc(k)}</td><td class="dict-val${Array.isArray(v)?' is-arr':''}">${esc(vs)}</td>`;
+    tbl.appendChild(tr);
+  });
+  el.appendChild(tbl);
+}
+/* ─── Set ─── */
+function updateSet(name,items,el,isNew,meta){
+  if(isNew){el.className='set-wrapper';el.innerHTML=`<div class="viz-label">${esc(name)}</div>`;const row=document.createElement('div');row.className='set-items';el.appendChild(row);meta.shown=new Set();}
+  const row=el.querySelector('.set-items');if(!row)return;
+  const empty=row.querySelector('.set-empty');if(empty&&items.length)empty.remove();
+  if(!items.length&&!meta.shown.size){row.innerHTML='<span class="set-empty">(empty)</span>';return;}
+  items.forEach(v=>{const key=String(v);if(!meta.shown.has(key)){const b=document.createElement('div');b.className='set-item new-node';b.textContent=v;row.appendChild(b);meta.shown.add(key);}});
+  const cur=new Set(items.map(String));row.querySelectorAll('.set-item').forEach(b=>{if(!cur.has(b.textContent)){b.remove();meta.shown.delete(b.textContent);}});
+}
+/* ─── Linked List (incremental) ─── */
+function updateLinkedList(name,nodes,el,isNew,meta){
+  if(isNew){el.className='ll-wrapper';el.innerHTML=`<div class="viz-label">${esc(name)}</div>`;const row=document.createElement('div');row.className='ll-row';el.appendChild(row);meta.nodeCount=0;}
+  const row=el.querySelector('.ll-row');
+  const prev=meta.nodeCount||0,curr=nodes.length;
+  if(curr===prev){row.querySelectorAll('.ll-node').forEach((nd,i)=>{nd.textContent=nodes[i];});return;}
+  if(curr>prev){
+    const nl=row.querySelector('.ll-null');if(nl)nl.remove();
+    for(let i=prev;i<curr;i++){const nd=document.createElement('div');nd.className='ll-node new-node';nd.textContent=nodes[i];row.appendChild(nd);const ar=document.createElement('span');ar.className='ll-arrow';ar.textContent='→';row.appendChild(ar);}
+    const nl2=document.createElement('span');nl2.className='ll-null';nl2.textContent='null';row.appendChild(nl2);
+  } else {
+    row.innerHTML='';
+    nodes.forEach(v=>{const nd=document.createElement('div');nd.className='ll-node';nd.textContent=v;row.appendChild(nd);const ar=document.createElement('span');ar.className='ll-arrow';ar.textContent='→';row.appendChild(ar);});
+    const nl=document.createElement('span');nl.className='ll-null';nl.textContent='null';row.appendChild(nl);
+  }
+  meta.nodeCount=curr;
+}
+/* ─── Tree (build zone) ─── */
+function updateTree(name,data,el,isNew){
+  if(isNew) el.className='tree-wrapper';
+  el.innerHTML=`<div class="viz-label">${esc(name)}</div>`;
+  drawTree(data,el,null);
+}
+
+/* ═══════════════ TRAVERSE VIZ ═══════════════ */
+const ANCHOR_NAMES_ARR = ['root','head','start','source'];
+
+function renderTraverseViz(vars) {
+  const el = document.getElementById('traverse-structure');
+  el.innerHTML = '';
+
+  const { typed: curTyped } = splitVars(vars);
+  // finalBuildVars holds the complete structure from the end of the build phase.
+  // We use it as the authoritative anchor so the full structure is always visible
+  // even when the traversal cursor is deep inside the tree / list.
+  const { typed: buildTyped } = S.finalBuildVars ? splitVars(S.finalBuildVars) : { typed: {} };
+  // Merge: current-step typed takes precedence for cursor nodes; build typed for anchors
+  const merged = { ...buildTyped, ...curTyped };
+
+  // Find anchor — prefer well-known names, then largest structure
+  let anchor = null, anchorName = null, anchorType = null;
+  for (const name of ANCHOR_NAMES_ARR) {
+    if (merged[name]) { anchor = merged[name]; anchorName = name; anchorType = merged[name].__type__; break; }
+  }
+  if (!anchor) {
+    let best = 0;
+    for (const [k, v] of Object.entries(merged)) {
+      if (v.__type__ === 'tree') { const c = countTree(v.data); if (c > best) { best=c; anchor=v; anchorName=k; anchorType='tree'; } }
+      if (v.__type__ === 'linked_list') { const c = v.data.length; if (c > best) { best=c; anchor=v; anchorName=k; anchorType='linked_list'; } }
+    }
+  }
+  if (!anchor) {
+    el.innerHTML = '<span class="trav-empty">Waiting for traversal…</span>';
+    return;
+  }
+
+  // Prefer the frozen build-phase version of the anchor (full structure, unmodified)
+  const frozenAnchor = buildTyped[anchorName] || anchor;
+
+  // Find cursor value (currently visited node)
+  let cursorVal = null;
+  for (const name of CURSOR_NAMES) {
+    const v = vars[name];
+    if (!v || typeof v !== 'object' || !v.__type__) continue;
+    if (v.__type__ === 'tree' && v.data) { cursorVal = v.data.val; break; }
+    if (v.__type__ === 'linked_list' && v.data && v.data.length > 0) { cursorVal = v.data[0]; break; }
+  }
+
+  if (anchorType === 'tree') {
+    drawTree(frozenAnchor.data, el, cursorVal, anchorName);
+  } else if (anchorType === 'linked_list') {
+    drawLLHighlighted(frozenAnchor.data, el, anchorName, cursorVal);
+  }
+}
+
+function countTree(node) {
+  if (!node) return 0;
+  return 1 + countTree(node.left) + countTree(node.right);
+}
+
+/* ═══════════════ TRAVERSE VARS ═══════════════ */
+function renderTraverseVars(vars) {
+  let html = '';
+  for (const [k, v] of Object.entries(vars)) {
+    // Skip anchor/cursor structures (shown in viz)
+    if (v && typeof v === 'object' && v.__type__ && (v.__type__ === 'tree' || v.__type__ === 'linked_list')) continue;
+
+    if (Array.isArray(v)) {
+      const p = v.length <= 12 ? `[${v.join(', ')}]` : `[${v.slice(0,12).join(', ')}, …]`;
+      html += `<div class="var-card"><span class="var-name">${esc(k)}</span><span class="var-eq">=</span><span class="var-val is-arr">${esc(p)}</span></div>`;
+    } else if (v && typeof v === 'object' && v.__type__) {
+      const d = v.data;
+      const p = v.__type__ === 'set' ? `{${d.join(', ')}}` :
+                v.__type__ === 'dict' ? `{${Object.keys(d).join(', ')}}` :
+                Array.isArray(d) ? `[${d.join(', ')}]` : JSON.stringify(d);
+      html += `<div class="var-card"><span class="var-name">${esc(k)}</span><span class="var-eq">=</span><span class="var-val is-arr">${esc(p)}</span></div>`;
+    } else if (v !== null && v !== undefined) {
+      html += `<div class="var-card"><span class="var-name">${esc(k)}</span><span class="var-eq">=</span><span class="var-val">${esc(String(v))}</span></div>`;
+    }
+  }
+  document.getElementById('trav-vars').innerHTML = html || '<span class="no-vars">—</span>';
+}
+
+/* ═══════════════ TREE DRAW (shared, with optional highlight) ═══════════════ */
+function drawTree(data, container, highlightVal=null, labelName=null) {
+  if (!data) return;
+  if (labelName) { const lbl=document.createElement('div'); lbl.className='viz-label'; lbl.textContent=labelName; container.appendChild(lbl); }
+
+  const nodes=[], edges=[];
+  let xc=0;
+  function inOrder(node,depth){
+    if(!node) return null;
+    const id=nodes.length; nodes.push({id,val:node.val,depth,x:0,active:highlightVal!==null&&node.val===highlightVal});
+    const lId=inOrder(node.left,depth+1); nodes[id].x=xc++; const rId=inOrder(node.right,depth+1);
+    if(lId!==null)edges.push([id,lId]); if(rId!==null)edges.push([id,rId]);
+    return id;
+  }
+  inOrder(data,0);
+  if(!nodes.length) return;
+
+  const BOX=40,HS=56,VS=60,PAD=20;
+  const maxX=Math.max(...nodes.map(n=>n.x)), maxD=Math.max(...nodes.map(n=>n.depth));
+  const W=(maxX+1)*HS+PAD*2, H=(maxD+1)*VS+PAD*2;
+
+  const canvas=document.createElement('div');
+  canvas.className='tree-canvas'; canvas.style.cssText=`width:${W}px;height:${H}px;`;
+
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('width',W); svg.setAttribute('height',H);
+  svg.style.cssText='position:absolute;top:0;left:0;pointer-events:none;';
+  const gcx=n=>PAD+n.x*HS+BOX/2, gcy=n=>PAD+n.depth*VS+BOX/2;
+  edges.forEach(([fi,ti])=>{
+    const f=nodes[fi],t=nodes[ti];
+    const line=document.createElementNS('http://www.w3.org/2000/svg','line');
+    line.setAttribute('x1',gcx(f)); line.setAttribute('y1',gcy(f)+BOX/2);
+    line.setAttribute('x2',gcx(t)); line.setAttribute('y2',gcy(t)-BOX/2);
+    line.setAttribute('stroke','#3a3a5c'); line.setAttribute('stroke-width','2');
+    svg.appendChild(line);
+  });
+  canvas.appendChild(svg);
+
+  nodes.forEach(n=>{
+    const d=document.createElement('div');
+    d.className='tree-node'+(n.active?' curr-node':'');
+    d.style.cssText=`left:${gcx(n)-BOX/2}px;top:${gcy(n)-BOX/2}px;width:${BOX}px;height:${BOX}px;`;
+    d.textContent=n.val; canvas.appendChild(d);
+  });
+  container.appendChild(canvas);
+}
+
+/* ─── LL with highlight ─── */
+function drawLLHighlighted(nodes, container, name, highlightVal) {
+  if (name) { const lbl=document.createElement('div');lbl.className='viz-label';lbl.textContent=name;container.appendChild(lbl); }
+  const row=document.createElement('div');row.className='ll-row';
+  nodes.forEach(v=>{
+    const nd=document.createElement('div');nd.className='ll-node'+(v===highlightVal?' curr-node':'');nd.textContent=v;row.appendChild(nd);
+    const ar=document.createElement('span');ar.className='ll-arrow';ar.textContent='→';row.appendChild(ar);
+  });
+  const nl=document.createElement('span');nl.className='ll-null';nl.textContent='null';row.appendChild(nl);
+  container.appendChild(row);
+}
+</script>
+</body>
+</html>
